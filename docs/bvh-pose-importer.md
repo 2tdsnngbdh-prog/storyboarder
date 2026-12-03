@@ -13,6 +13,18 @@
 - `Three/Character.js`: applies `sceneObject.skeleton[boneName].rotation` as Euler XYZ rotations.
 - `presetsStorage.js`: persists custom poses in the userData presets directory.
 
+## First real-world source inspected
+
+The supplied `PoseDoll_20261117_145130.bvh` was parsed structurally without adding the user file to the repository:
+- 52 named joints, including shoulder, hand, finger, leg and toe joints.
+- 159 motion channels.
+- One frame at approximately 30 FPS.
+- Root channels: XYZ position plus ZXY rotation.
+- Other joints: ZXY rotation channels.
+- Joint names are unprefixed Mixamo-style names (for example `Hips`, `LeftArm`, `LeftHandThumb1`).
+
+Root translation is intentionally ignored by the pose importer so that the character remains at its existing Shot Generator scene position. Root rotation is retained.
+
 ## Retargeting boundary
 The MVP targets Mixamo-style BVH joint names against the built-in Shot Generator rig. The mapper strips a Mixamo namespace and matches names case-insensitively. It respects each BVH joint's declared rotation channel order, converts the result to a quaternion, then applies the rotation delta on top of the target bone's rest rotation.
 
