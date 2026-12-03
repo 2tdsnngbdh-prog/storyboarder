@@ -128,13 +128,19 @@ React.memo(({
         throw new Error('The selected built-in character rig is still loading or is unsupported')
       }
 
-      const targetBones = []
-      selectedCharacterAsset.scene.traverse(object => {
-        if (object.isSkinnedMesh && object.skeleton) {
-          targetBones.push(...object.skeleton.bones)
-        }
-      })
-      if (!targetBones.length) throw new Error('Could not find a skeleton in the selected character model')
+      // Match the exact SkinnedMesh selection used by Three/Character.js,
+      // otherwise thumbnails or secondary meshes may supply a different rig.
+      let targetMeshes = selectedCharacterAsset.scene.children.filter(child => child.isSkinnedMesh)
+      if (targetMeshes.length === 0 && selectedCharacterAsset.scene.children.length &&
+          selectedCharacterAsset.scene.children[0].children) {
+        selectedCharacterAsset.scene.traverse(object => {
+          if (object.isSkinnedMesh) targetMeshes.push(object)
+        })
+      }
+      const targetMeshIndex = targetMeshes.length === 1 ? 0 : 1
+      const targetMesh = targetMeshes[targetMeshIndex]
+      const targetBones = targetMesh && targetMesh.skeleton ? targetMesh.skeleton.bones : []
+      if (!targetBones.length) throw new Error('Could not find the character skeleton used by Shot Generator')
 
       const currentCharacter = withState((dispatch, state) => getSceneObjects(state)[id])
       const currentSkeleton = currentCharacter && currentCharacter.skeleton
