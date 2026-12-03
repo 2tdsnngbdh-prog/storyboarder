@@ -15,7 +15,7 @@
 
 ## First real-world source inspected
 
-The supplied `PoseDoll_20261117_145130.bvh` was parsed structurally without adding the user file to the repository:
+A supplied PoseDoll BVH was inspected locally and was not added to the repository:
 - 52 named joints, including shoulder, hand, finger, leg and toe joints.
 - 159 motion channels.
 - One frame at approximately 30 FPS.
