@@ -3,7 +3,8 @@ import * as THREE from 'three'
 import {
   parseBVH,
   getFrameRotations,
-  mapBVHFrameToSkeleton
+  mapBVHFrameToSkeleton,
+  normalizeBVHJointName
 } from '../../src/js/shot-generator/utils/bvh-pose-importer'
 
 const fixture = `HIERARCHY
@@ -68,6 +69,11 @@ describe('BVH pose importer parser', () => {
       )
     )
     assert.ok(Math.abs(expected.dot(actual)) > 0.999999)
+  })
+
+  it('normalizes PoseDoll joint names against Mixamo-prefixed target names', () => {
+    assert.equal(normalizeBVHJointName('Hips'), normalizeBVHJointName('mixamorig:Hips'))
+    assert.equal(normalizeBVHJointName('LeftHandThumb1'), normalizeBVHJointName('mixamorigLeftHandThumb1'))
   })
 
   it('rejects invalid frame indices', () => {
