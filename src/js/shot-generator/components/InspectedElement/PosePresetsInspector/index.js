@@ -142,13 +142,13 @@ React.memo(({
 
       const mappedSkeleton = mapBVHFrameToSkeleton(bvhSource.parsed, bvhFrame, targetBones)
       const matchedNames = Object.keys(mappedSkeleton)
-      if (!matchedNames.length) {
-        throw new Error('No matching joint names found. This prototype currently supports Mixamo-style bone names.')
+      if (matchedNames.length < Math.min(3, bvhSource.parsed.joints.length)) {
+        throw new Error('Too few matching joints found. This prototype currently expects Mixamo-style bone names.')
       }
 
-      // Keep any previously stored values for non-mapped bones; mapped joints use
-      // the model's rest rotation plus the BVH frame delta.
-      const skeleton = { ...currentSkeleton }
+      // A BVH frame defines a complete pose: mapped bones get the imported
+      // rotation, while unmatched target bones fall back to their rig rest pose.
+      const skeleton = {}
       matchedNames.forEach(name => {
         skeleton[name] = {
           ...(currentSkeleton[name] || {}),
