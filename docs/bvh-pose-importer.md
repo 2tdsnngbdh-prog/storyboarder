@@ -2,7 +2,7 @@
 
 ## Scope of the first prototype
 - Import a BVH file through Shot Generator's existing Electron file dialog.
-- Parse the hierarchy, channel declaration, frame rate and frame values.
+- Parse the hierarchy, ordered channels, frame rate and frame values.
 - Let the user choose a frame and convert rotations into Storyboarder's existing character skeleton state.
 - Save the resulting pose using the existing local pose preset storage.
 - No live playback, no animation timeline, no external rig or geometry import.
@@ -13,18 +13,15 @@
 - `Three/Character.js`: applies `sceneObject.skeleton[boneName].rotation` as Euler XYZ rotations.
 - `presetsStorage.js`: persists custom poses in the userData presets directory.
 
-## Critical retargeting constraint
-The BVH file defines rotations relative to each BVH joint's local coordinate basis. The target model also has its own rest-pose basis. Copying Euler channel values directly is incorrect in general. The correct conversion must:
-1. Build a THREE.Bone hierarchy from BVH offsets.
-2. Evaluate BVH local transforms for the selected frame using the declared channel order.
-3. Evaluate the BVH rest pose and target model rest pose.
-4. Calculate delta quaternions in a consistent coordinate basis.
-5. Apply deltas to target bones and store target Euler rotations in the exact convention used by Storyboarder.
+## Retargeting boundary
+The MVP targets Mixamo-style BVH joint names against the built-in Shot Generator rig. The mapper strips a Mixamo namespace and matches names case-insensitively. It respects each BVH joint's declared rotation channel order, converts the result to a quaternion, then applies the rotation delta on top of the target bone's rest rotation.
 
-The initial parser intentionally preserves each joint's channel order and raw frame values. It does not yet claim to perform retargeting. The next implementation step is the mapper and reference-pose calibration against the adult-female/adult-male built-in rigs.
+This is not a universal retargeter. It assumes compatible local bone axes and joint semantics. Differences in coordinate conventions, rest-pose axes, or non-Mixamo skeleton structures will require a calibration UI and additional axis/basis correction.
+
+Root translation channels are intentionally ignored so the selected character stays in its current Shot Generator scene position. Root rotation is retained.
 
 ## Data ownership and privacy
-The first importer should save pose presets locally through `presetsStorage.savePosePresets`. Do not reuse the existing pose-harvesting HTTP POST in the current Add Pose handler; BVH imports should not transmit skeleton data to Storyboarder's pose service.
+The importer saves pose presets locally through `presetsStorage.savePosePresets`. It must not reuse the existing pose-harvesting HTTP POST in the manual Add Pose handler; BVH imports should not transmit skeleton data to Storyboarder's pose service.
 
 ## Tests
-A parser fixture verifies hierarchy parsing, channel order, frame count and per-frame rotation extraction. Further tests must cover arbitrary channel order, missing/extra joints, axis conversion and rest-pose calibration.
+Parser tests cover hierarchy, channel order, frame indexing and target rest-rotation preservation. Further tests should cover missing/extra joints, axis conversion and rest-pose calibration.
