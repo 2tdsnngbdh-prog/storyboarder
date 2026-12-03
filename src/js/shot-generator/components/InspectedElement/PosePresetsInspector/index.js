@@ -50,7 +50,7 @@ const PosePresetsEditor = connect(
       const selected = getSceneObjects(state)[getSelections(state)[0]]
       if (!selected || selected.type !== 'character') return null
       // The first importer targets built-in Shot Generator characters.
-      if (typeof selected.model !== 'string' || /[\\/]|\\.glb$/i.test(selected.model)) return null
+      if (typeof selected.model !== 'string' || /[\\/]|\.glb$/i.test(selected.model)) return null
       return filepathFor({ id: selected.model, type: 'character' })
     })()
   }),
@@ -380,7 +380,7 @@ React.memo(({
           label="Import BVH pose source"
           value={bvhSource ? bvhSource.name : 'Choose .bvh file'}
           onChange={importBVHFile}
-          accept=".bvh"
+          filters={[{ name: 'BVH Motion', extensions: ['bvh'] }]}
         />
         {bvhSource && <div className="column" style={{ padding: '5px 0' }}>
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
