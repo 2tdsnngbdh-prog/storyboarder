@@ -58,9 +58,10 @@ describe('BVH pose importer parser', () => {
     target.name = 'mixamorig:Hips'
     target.rotation.set(0, THREE.Math.degToRad(15), 0)
     const mapped = mapBVHFrameToSkeleton(parsed, 0, [target])
-    assert.ok(mapped.Hips)
+    const targetPose = mapped['mixamorig:Hips']
+    assert.ok(targetPose)
     const actual = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(mapped.Hips.rotation.x, mapped.Hips.rotation.y, mapped.Hips.rotation.z, 'XYZ')
+      new THREE.Euler(targetPose.rotation.x, targetPose.rotation.y, targetPose.rotation.z, 'XYZ')
     )
     const expected = target.quaternion.clone().multiply(
       new THREE.Quaternion(
