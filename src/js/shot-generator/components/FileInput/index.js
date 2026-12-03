@@ -8,6 +8,7 @@ const FileInput = React.memo(({
   label, onChange, 
   wrapperClassName="input-group",
   refClassName="file-input",
+  filters = [],
   ...props
 }) => {
   const onFileSelect = useCallback((e) => {
@@ -16,7 +17,7 @@ const FileInput = React.memo(({
       return false
     }
     
-    dialog.showOpenDialog(null, {})
+    dialog.showOpenDialog(null, { filters })
     .then(({ filePaths }) => {
       if (filePaths.length) {
         onChange({
