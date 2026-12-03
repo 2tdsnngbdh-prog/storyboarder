@@ -36,7 +36,7 @@ const FileInput = React.memo(({
       // automatically blur to return keyboard control
       document.activeElement.blur()
     })    
-  }, [onChange])
+  }, [onChange, filters])
   
   return (
       <div className={ wrapperClassName }>
