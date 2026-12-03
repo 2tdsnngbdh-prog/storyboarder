@@ -32,7 +32,7 @@ import Grid from '../../Grid'
 import Scrollable from '../../Scrollable';
 import { useAsset } from '../../../hooks/use-assets-manager'
 import FileInput from '../../FileInput'
-import { parseBVH, getFrameRotations } from '../../../utils/bvh-pose-importer'
+import { parseBVH, mapBVHFrameToSkeleton } from '../../../utils/bvh-pose-importer'
 
 const shortId = id => id.toString().substr(0, 7).toLowerCase()
 
@@ -45,7 +45,14 @@ const PosePresetsEditor = connect(
     attachmentStatus: getAttachmentM(state),
     posePresets: state.presets.poses,
     id: getSelections(state)[0],
-    characterPath: filepathFor(CHARACTER_MODEL)
+    characterPath: filepathFor(CHARACTER_MODEL),
+    selectedCharacterModelPath: (() => {
+      const selected = getSceneObjects(state)[getSelections(state)[0]]
+      if (!selected || selected.type !== 'character') return null
+      // The first importer targets built-in Shot Generator characters.
+      if (typeof selected.model !== 'string' || /[\\/]|\\.glb$/i.test(selected.model)) return null
+      return filepathFor({ id: selected.model, type: 'character' })
+    })()
   }),
   {
     updateObject,
@@ -62,6 +69,7 @@ React.memo(({
 
   posePresets,
   characterPath,
+  selectedCharacterModelPath,
   updateObject,
   createPosePreset,
   undoGroupStart,
@@ -75,6 +83,7 @@ React.memo(({
 
   const sortedAttachament = useRef([])
   const {asset: attachment} = useAsset(characterPath)
+  const {asset: selectedCharacterAsset} = useAsset(selectedCharacterModelPath)
   
   const [results, setResult] = useState([])
   const [bvhSource, setBvhSource] = useState(null)
@@ -115,27 +124,37 @@ React.memo(({
   const saveBVHFrameAsPose = () => {
     if (!bvhSource || !id) return
     try {
-      const degrees = getFrameRotations(bvhSource.parsed, bvhFrame)
+      if (!selectedCharacterAsset || !selectedCharacterAsset.scene) {
+        throw new Error('The selected built-in character rig is still loading or is unsupported')
+      }
+
+      const targetBones = []
+      selectedCharacterAsset.scene.traverse(object => {
+        if (object.isSkinnedMesh && object.skeleton) {
+          targetBones.push(...object.skeleton.bones)
+        }
+      })
+      if (!targetBones.length) throw new Error('Could not find a skeleton in the selected character model')
+
       const currentCharacter = withState((dispatch, state) => getSceneObjects(state)[id])
       const currentSkeleton = currentCharacter && currentCharacter.skeleton
       if (!currentSkeleton) throw new Error('Select a character before importing a pose')
 
-      const skeleton = {}
-      let matched = 0
-      Object.keys(currentSkeleton).forEach(name => {
-        const rotation = degrees[name]
-        if (!rotation) return
+      const mappedSkeleton = mapBVHFrameToSkeleton(bvhSource.parsed, bvhFrame, targetBones)
+      const matchedNames = Object.keys(mappedSkeleton)
+      if (!matchedNames.length) {
+        throw new Error('No matching joint names found. This prototype currently supports Mixamo-style bone names.')
+      }
+
+      // Keep any previously stored values for non-mapped bones; mapped joints use
+      // the model's rest rotation plus the BVH frame delta.
+      const skeleton = { ...currentSkeleton }
+      matchedNames.forEach(name => {
         skeleton[name] = {
-          ...currentSkeleton[name],
-          rotation: {
-            x: THREE.Math.degToRad(rotation.x),
-            y: THREE.Math.degToRad(rotation.y),
-            z: THREE.Math.degToRad(rotation.z)
-          }
+          ...(currentSkeleton[name] || {}),
+          ...mappedSkeleton[name]
         }
-        matched++
       })
-      if (!matched) throw new Error('No matching joint names found. Retargeting is not implemented yet.')
 
       const name = bvhSource.name.replace(/\.bvh$/i, '') + ' - F' + (bvhFrame + 1)
       const preset = {
@@ -151,6 +170,7 @@ React.memo(({
       updateObject(id, { posePresetId: preset.id, skeleton })
       undoGroupEnd()
 
+      // Persist locally only. Do not call Storyboarder's remote pose-harvesting API.
       withState((dispatch, state) => {
         const denylist = Object.keys(defaultPosePresets)
         const filteredPoses = Object.values(state.presets.poses)
