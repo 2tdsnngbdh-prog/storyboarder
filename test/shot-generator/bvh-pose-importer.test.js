@@ -1,5 +1,10 @@
 import { strict as assert } from 'assert'
-import { parseBVH, getFrameRotations } from '../../src/js/shot-generator/utils/bvh-pose-importer'
+import * as THREE from 'three'
+import {
+  parseBVH,
+  getFrameRotations,
+  mapBVHFrameToSkeleton
+} from '../../src/js/shot-generator/utils/bvh-pose-importer'
 
 const fixture = `HIERARCHY
 ROOT Hips {
@@ -24,14 +29,45 @@ describe('BVH pose importer parser', () => {
     assert.equal(parsed.frameCount, 2)
     assert.equal(parsed.joints.length, 2)
     assert.equal(parsed.frameTime, 0.0333333)
+    assert.equal(parsed.joints[1].parent, 'Hips')
   })
 
-  it('extracts rotations using the named BVH channels', () => {
+  it('respects the rotation channel order', () => {
     const parsed = parseBVH(fixture)
-    assert.deepEqual(getFrameRotations(parsed, 0), {
-      Hips: { x: 20, y: 30, z: 10 },
-      Spine: { x: 2, y: 3, z: 1 }
-    })
+    const rotations = getFrameRotations(parsed, 0)
+    const expected = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(
+        THREE.Math.degToRad(20),
+        THREE.Math.degToRad(30),
+        THREE.Math.degToRad(10),
+        'ZXY'
+      )
+    )
+    const actual = new THREE.Quaternion(
+      rotations.Hips.x, rotations.Hips.y, rotations.Hips.z, rotations.Hips.w
+    )
+    assert.ok(Math.abs(expected.dot(actual)) > 0.999999)
+  })
+
+  it('maps matching joints and preserves the target rest rotation', () => {
+    const parsed = parseBVH(fixture)
+    const target = new THREE.Bone()
+    target.name = 'mixamorig:Hips'
+    target.rotation.set(0, THREE.Math.degToRad(15), 0)
+    const mapped = mapBVHFrameToSkeleton(parsed, 0, [target])
+    assert.ok(mapped.Hips)
+    const actual = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(mapped.Hips.rotation.x, mapped.Hips.rotation.y, mapped.Hips.rotation.z, 'XYZ')
+    )
+    const expected = target.quaternion.clone().multiply(
+      new THREE.Quaternion(
+        getFrameRotations(parsed, 0).Hips.x,
+        getFrameRotations(parsed, 0).Hips.y,
+        getFrameRotations(parsed, 0).Hips.z,
+        getFrameRotations(parsed, 0).Hips.w
+      )
+    )
+    assert.ok(Math.abs(expected.dot(actual)) > 0.999999)
   })
 
   it('rejects invalid frame indices', () => {
