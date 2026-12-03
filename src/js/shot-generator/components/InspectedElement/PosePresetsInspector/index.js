@@ -31,6 +31,8 @@ import SearchList from '../../SearchList/index.js'
 import Grid from '../../Grid'
 import Scrollable from '../../Scrollable';
 import { useAsset } from '../../../hooks/use-assets-manager'
+import FileInput from '../../FileInput'
+import { parseBVH, getFrameRotations } from '../../../utils/bvh-pose-importer'
 
 const shortId = id => id.toString().substr(0, 7).toLowerCase()
 
@@ -75,6 +77,9 @@ React.memo(({
   const {asset: attachment} = useAsset(characterPath)
   
   const [results, setResult] = useState([])
+  const [bvhSource, setBvhSource] = useState(null)
+  const [bvhFrame, setBvhFrame] = useState(0)
+  const [bvhError, setBvhError] = useState('')
   const [isModalShown, showModal] = useState(false)
   const newPresetName = useRef('')
   const newGeneratedId = useRef()
@@ -91,6 +96,74 @@ React.memo(({
     setResult(sortedPoses)
     return sortedPoses
   }, [posePresets])
+
+
+  const importBVHFile = async ({ file }) => {
+    setBvhError('')
+    if (!file) return
+    try {
+      const fs = require('fs')
+      const parsed = parseBVH(fs.readFileSync(file, 'utf8'))
+      setBvhSource({ file, name: file.split(/[\\/]/).pop(), parsed })
+      setBvhFrame(0)
+    } catch (error) {
+      setBvhSource(null)
+      setBvhError(error.message || 'Could not read BVH file')
+    }
+  }
+
+  const saveBVHFrameAsPose = () => {
+    if (!bvhSource || !id) return
+    try {
+      const degrees = getFrameRotations(bvhSource.parsed, bvhFrame)
+      const currentCharacter = withState((dispatch, state) => getSceneObjects(state)[id])
+      const currentSkeleton = currentCharacter && currentCharacter.skeleton
+      if (!currentSkeleton) throw new Error('Select a character before importing a pose')
+
+      const skeleton = {}
+      let matched = 0
+      Object.keys(currentSkeleton).forEach(name => {
+        const rotation = degrees[name]
+        if (!rotation) return
+        skeleton[name] = {
+          ...currentSkeleton[name],
+          rotation: {
+            x: THREE.Math.degToRad(rotation.x),
+            y: THREE.Math.degToRad(rotation.y),
+            z: THREE.Math.degToRad(rotation.z)
+          }
+        }
+        matched++
+      })
+      if (!matched) throw new Error('No matching joint names found. Retargeting is not implemented yet.')
+
+      const name = bvhSource.name.replace(/\.bvh$/i, '') + ' - F' + (bvhFrame + 1)
+      const preset = {
+        id: THREE.Math.generateUUID(),
+        name,
+        keywords: name + ' BVH imported',
+        state: { skeleton },
+        priority: 0
+      }
+
+      createPosePreset(preset)
+      undoGroupStart()
+      updateObject(id, { posePresetId: preset.id, skeleton })
+      undoGroupEnd()
+
+      withState((dispatch, state) => {
+        const denylist = Object.keys(defaultPosePresets)
+        const filteredPoses = Object.values(state.presets.poses)
+          .filter(pose => !denylist.includes(pose.id))
+          .reduce((all, pose) => ({ ...all, [pose.id]: pose }), {})
+        filteredPoses[preset.id] = preset
+        presetsStorage.savePosePresets({ poses: filteredPoses })
+      })
+      setBvhError('')
+    } catch (error) {
+      setBvhError(error.message || 'Could not save pose')
+    }
+  }
 
   const getPosePresetId = () => {
     let posePresetId
@@ -282,6 +355,31 @@ React.memo(({
           >+</a>
         </div>
       </div> 
+      <div className="column" style={{ padding: '6px 0' }}>
+        <FileInput
+          label="Import BVH pose source"
+          value={bvhSource ? bvhSource.name : 'Choose .bvh file'}
+          onChange={importBVHFile}
+          accept=".bvh"
+        />
+        {bvhSource && <div className="column" style={{ padding: '5px 0' }}>
+          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+            <small>Frame {bvhFrame + 1} / {bvhSource.parsed.frameCount}</small>
+            <small>{(1 / bvhSource.parsed.frameTime).toFixed(2)} FPS</small>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max={bvhSource.parsed.frameCount - 1}
+            value={bvhFrame}
+            onChange={event => setBvhFrame(Number(event.target.value))}
+          />
+          <button className="skeleton-selector__button" onClick={saveBVHFrameAsPose}>
+            Save frame as pose
+          </button>
+        </div>}
+        {bvhError && <small style={{ color: '#d66' }}>{bvhError}</small>}
+      </div>
       <div className="mirror_button__wrapper">
         <div className="mirror_button" onPointerDown={ mirrorSkeleton }>{t('shot-generator.inspector.pose-preset.mirror-pose')}</div>
       </div>
