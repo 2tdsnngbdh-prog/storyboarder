@@ -1,11 +1,13 @@
-import { strict as assert } from 'assert'
-import * as THREE from 'three'
-import {
+require('@babel/register')
+
+const assert = require('assert').strict
+const THREE = require('three')
+const {
   parseBVH,
   getFrameRotations,
   mapBVHFrameToSkeleton,
   normalizeBVHJointName
-} from '../../src/js/shot-generator/utils/bvh-pose-importer'
+} = require('../../src/js/shot-generator/utils/bvh-pose-importer')
 
 const fixture = `HIERARCHY
 ROOT Hips {
